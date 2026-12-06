@@ -76,7 +76,7 @@ $('like').onclick=()=>like($('who').value);
 document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>gift($('who').value,+b.dataset.c));
 $('start').onclick=()=>{P.forEach(p=>{p.score=0;p.r=18});left=+$('dur').value;running=true;$('win').classList.remove('show')};
 $('again').onclick=()=>{$('win').classList.remove('show');P.forEach(p=>{p.score=0;p.r=18})};
-$('bots').onclick=()=>{botsOn=!botsOn;$('bots').textContent='Bots: '+(botsOn?'on':'off');if(botsOn&&P.size<5)['Luna','Max','Sara','Omar','Zed','Noor'].forEach(join)};
+$('bots').onclick=()=>{botsOn=!botsOn;$('bots').textContent='Bots: '+(botsOn?'on':'off');if(botsOn&&P.size<5)['Luna','Max','Sara','Omar','Zed','Noor'].forEach(n=>join(n))};
 $('tog').onclick=()=>{$('panel').classList.toggle('open');setTimeout(resize,30)};
 let ws=null,wantUser='';
 function openWS(){ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host);
@@ -124,7 +124,7 @@ function draw(){
   top.forEach((p,i)=>{ctx.fillStyle=p.color;ctx.fillText((i+1)+'. '+p.disp+'  '+p.score,10,10+i*18)});
 }
 function loop(t){const dt=Math.min((t-last)/1000,.05);last=t;step(dt);draw();requestAnimationFrame(loop)}
-['Luna','Max','Sara'].forEach(join);
+['Luna','Max','Sara'].forEach(n=>join(n));
 requestAnimationFrame(loop);
 </script>
 </body>
