@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Arena Battle</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0b1a;--panel:#16162b;--fg:#fff;--muted:#9a9ab8;--acc:#ff2d6f;--acc2:#25f4ee;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--panel:#1d1d3a}}
+:root[data-theme="dark"]{--panel:#16162b}
+*{box-sizing:inherit}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+body{display:flex;flex-direction:column}
+#stage{flex:1;position:relative;min-height:0}
+canvas{width:100%;height:100%;display:block}
+#panel{background:var(--panel);padding:8px 10px;display:none;max-height:46%;overflow-y:auto;border-top:1px solid #2c2c52}
+#panel.open{display:block}
+.row{display:flex;gap:6px;margin:5px 0;flex-wrap:wrap;align-items:center}
+input,select,button{font:inherit;font-size:14px;border-radius:8px;border:1px solid #3a3a68;background:#0f0f24;color:var(--fg);padding:8px 10px;min-width:0}
+input,select{flex:1}
+button{background:#23234a;cursor:pointer;touch-action:manipulation}
+button.p{background:var(--acc);border-color:var(--acc);font-weight:700}
+button.g{background:var(--acc2);border-color:var(--acc2);color:#001;font-weight:700}
+label{font-size:12px;color:var(--muted)}
+#tog{position:absolute;right:8px;bottom:8px;z-index:3;border-radius:20px;background:#000a;padding:8px 14px}
+#win{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:#000c;text-align:center;gap:6px}
+#win.show{display:flex}
+#win h1{font-size:34px;margin:0;color:var(--acc2)}
+#win .n{font-size:28px;font-weight:800}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="c"></canvas>
+  <button id="tog">⚙ Host panel</button>
+  <div id="win"><div>🏆 WINNER 🏆</div><div class="n" id="wn"></div><div id="ws"></div><button class="p" id="again">Play again</button></div>
+</div>
+<div id="panel" class="open">
+  <div class="row"><input id="nm" placeholder="Player name" maxlength="14"><button class="p" id="join">Join</button></div>
+  <div class="row"><select id="who"></select></div>
+  <div class="row">
+    <button id="like">❤ Like +1</button>
+    <button class="g" data-c="1">🌹 1</button>
+    <button class="g" data-c="10">🍩 10</button>
+    <button class="g" data-c="100">🔫 100</button>
+  </div>
+  <div class="row">
+    <select id="dur"><option value="60">1 min</option><option value="180" selected>3 min</option><option value="300">5 min</option><option value="600">10 min</option></select>
+    <button class="p" id="start">Start</button>
+    <button id="bots">Bots: off</button>
+  </div>
+  <div class="row"><input id="ttu" placeholder="TikTok username (must be LIVE)" autocapitalize="none" autocomplete="off"><button class="g" id="conn">Connect</button></div>
+  <div class="row"><label id="stat">Not connected</label><button id="hide">Hide controls</button></div>
+  <label>Likes = 1 point. Gifts = 5 points per coin. Bigger score = bigger size. Players not in the arena yet join automatically on their first event.</label>
+</div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+let W,H,cx,cy,R,dpr=1;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);const b=cv.getBoundingClientRect();W=b.width;H=b.height;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);cx=W/2;cy=H/2;R=Math.min(W,H)*.47}
+addEventListener('resize',resize);resize();
+const COLORS=['#ff2d6f','#25f4ee','#ffd23f','#7b5cff','#3ddc84','#ff8a3d','#4dabff','#e86cff'];
+const P=new Map();let running=false,left=0,last=performance.now(),botsOn=false,botT=0;
+const clampR=s=>Math.min(18+Math.sqrt(s)*3.2,Math.min(W,H)*.2);
+function loadImg(u){if(!u)return null;const i=new Image();i.referrerPolicy='no-referrer';i.src=u;return i}
+function join(name,disp,pic){name=(name||'').trim().slice(0,30);if(!name)return null;if(P.has(name))return P.get(name);
+  const a=Math.random()*6.28,d=Math.random()*R*.5;
+  const p={name,disp:(disp||name).slice(0,14),img:loadImg(pic),color:COLORS[P.size%COLORS.length],score:0,r:18,dr:18,x:cx+Math.cos(a)*d,y:cy+Math.sin(a)*d,vx:(Math.random()-.5)*160,vy:(Math.random()-.5)*160,rot:Math.random()*6};
+  P.set(name,p);refreshList();return p}
+function add(name,pts){const p=join(name);if(!p||!running)return;p.score+=pts;p.r=clampR(p.score);p.pop=1}
+const like=(n,k=1)=>add(n,k), gift=(n,c)=>add(n,c*5);
+function refreshList(){const s=$('who'),v=s.value;s.innerHTML='';P.forEach(p=>{const o=document.createElement('option');o.value=p.name;o.textContent=p.disp;s.appendChild(o)});if(v&&P.has(v))s.value=v}
+$('join').onclick=()=>{const p=join($('nm').value);if(p){$('who').value=p.name;$('nm').value=''}};
+$('nm').addEventListener('keydown',e=>{if(e.key==='Enter')$('join').click()});
+$('like').onclick=()=>like($('who').value);
+document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>gift($('who').value,+b.dataset.c));
+$('start').onclick=()=>{P.forEach(p=>{p.score=0;p.r=18});left=+$('dur').value;running=true;$('win').classList.remove('show')};
+$('again').onclick=()=>{$('win').classList.remove('show');P.forEach(p=>{p.score=0;p.r=18})};
+$('bots').onclick=()=>{botsOn=!botsOn;$('bots').textContent='Bots: '+(botsOn?'on':'off');if(botsOn&&P.size<5)['Luna','Max','Sara','Omar','Zed','Noor'].forEach(join)};
+$('tog').onclick=()=>{$('panel').classList.toggle('open');setTimeout(resize,30)};
+let ws=null,wantUser='';
+function openWS(){ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host);
+ ws.onopen=()=>{$('stat').textContent='Server connected';if(wantUser)ws.send(JSON.stringify({type:'connect',username:wantUser}))};
+ ws.onmessage=e=>{try{const m=JSON.parse(e.data);
+  if(m.type==='status'){$('stat').textContent=m.text;return}
+  if(m.type==='join'||m.type==='like'||m.type==='gift'){join(m.user,m.name,m.pic);if(m.type==='like')like(m.user,m.count||1);if(m.type==='gift')gift(m.user,m.coins||1)}}catch(_){}};
+ ws.onclose=()=>{$('stat').textContent='Reconnecting…';setTimeout(openWS,2000)}}
+if(location.protocol.startsWith('http')&&location.host)openWS();
+setInterval(()=>{if(ws&&ws.readyState===1)ws.send('{"type":"ping"}')},25000);
+$('conn').onclick=()=>{wantUser=$('ttu').value.trim().replace(/^@/,'');if(ws&&ws.readyState===1&&wantUser)ws.send(JSON.stringify({type:'connect',username:wantUser}))};
+$('hide').onclick=()=>{$('panel').classList.remove('open');$('tog').style.display='none';setTimeout(resize,30)};
+let taps=[];cv.addEventListener('pointerdown',()=>{const n=Date.now();taps=taps.filter(t=>n-t<900);taps.push(n);if(taps.length>=3){taps=[];$('tog').style.display='';$('panel').classList.add('open');setTimeout(resize,30)}});
+function step(dt){
+  if(running){left-=dt;if(left<=0){left=0;running=false;finish()}}
+  if(botsOn&&running){botT-=dt;if(botT<=0){botT=.15;const a=[...P.keys()];const n=a[Math.random()*a.length|0];Math.random()<.85?like(n,1):gift(n,[1,1,10,10,100][Math.random()*5|0])}}
+  const arr=[...P.values()];
+  arr.forEach(p=>{p.dr+=(p.r-p.dr)*Math.min(dt*8,1);p.x+=p.vx*dt;p.y+=p.vy*dt;p.rot+=dt*(2+p.score/80);p.pop=Math.max(0,(p.pop||0)-dt*4);
+    const sp=Math.hypot(p.vx,p.vy);if(sp<70){p.vx*=1.02;p.vy*=1.02}else if(sp>260){p.vx*=.98;p.vy*=.98}
+    const dx=p.x-cx,dy=p.y-cy,d=Math.hypot(dx,dy),m=R-p.dr;
+    if(d>m){const nx=dx/d,ny=dy/d,dot=p.vx*nx+p.vy*ny;if(dot>0){p.vx-=2*dot*nx;p.vy-=2*dot*ny}p.x=cx+nx*m;p.y=cy+ny*m}});
+  for(let i=0;i<arr.length;i++)for(let j=i+1;j<arr.length;j++){const a=arr[i],b=arr[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,o=a.dr+b.dr-d;
+    if(o>0){const nx=dx/d,ny=dy/d,ma=a.dr*a.dr,mb=b.dr*b.dr;a.x-=nx*o*mb/(ma+mb);a.y-=ny*o*mb/(ma+mb);b.x+=nx*o*ma/(ma+mb);b.y+=ny*o*ma/(ma+mb);
+      const rv=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(rv<0){const k=-1.8*rv/(1/ma+1/mb);a.vx-=k*nx/ma;a.vy-=k*ny/ma;b.vx+=k*nx/mb;b.vy+=k*ny/mb}}}
+}
+function finish(){const top=[...P.values()].sort((a,b)=>b.score-a.score)[0];if(!top||top.score===0)return;$('wn').textContent=top.name;$('ws').textContent=top.score+' points';$('win').classList.add('show')}
+function spiky(p){const n=8,r=p.dr*(1+p.pop*.12);ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);ctx.beginPath();
+  for(let i=0;i<n*2;i++){const a=i*Math.PI/n,rr=i%2?r*.78:r*1.12;ctx.lineTo(Math.cos(a)*rr,Math.sin(a)*rr)}
+  ctx.closePath();ctx.fillStyle=p.color;ctx.shadowColor=p.color;ctx.shadowBlur=14;ctx.fill();ctx.shadowBlur=0;
+  ctx.beginPath();ctx.arc(0,0,r*.62,0,6.3);ctx.fillStyle='#0b0b1a';ctx.fill();
+  if(p.img&&p.img.complete&&p.img.naturalWidth){ctx.save();ctx.clip();ctx.rotate(-p.rot);ctx.drawImage(p.img,-r*.62,-r*.62,r*1.24,r*1.24);ctx.restore()}
+  ctx.restore();ctx.lineWidth=3;ctx.lineJoin='round';ctx.strokeStyle='#000c';
+  ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='700 '+Math.max(10,Math.min(p.dr*.38,18))+'px system-ui,sans-serif';ctx.strokeText(p.disp,p.x,p.y-2);ctx.fillText(p.disp,p.x,p.y-2);
+  ctx.font='600 '+Math.max(9,Math.min(p.dr*.3,14))+'px system-ui,sans-serif';ctx.fillStyle=p.color;ctx.strokeText(p.score,p.x,p.y+Math.max(9,p.dr*.3));ctx.fillText(p.score,p.x,p.y+Math.max(9,p.dr*.3))}
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  const g=ctx.createRadialGradient(cx,cy,R*.1,cx,cy,R);g.addColorStop(0,'#1b1b4a');g.addColorStop(1,'#0a0a1c');
+  ctx.beginPath();ctx.arc(cx,cy,R,0,6.3);ctx.fillStyle=g;ctx.fill();ctx.lineWidth=4;ctx.strokeStyle='#25f4ee';ctx.shadowColor='#25f4ee';ctx.shadowBlur=16;ctx.stroke();ctx.shadowBlur=0;
+  ctx.lineWidth=1;ctx.strokeStyle='#2c2c60';for(let i=1;i<5;i++){ctx.beginPath();ctx.arc(cx,cy,R*i/5,0,6.3);ctx.stroke()}
+  [...P.values()].sort((a,b)=>a.dr-b.dr).forEach(spiky);
+  const m=Math.floor(left/60),s=Math.floor(left%60);
+  ctx.textAlign='center';ctx.textBaseline='top';ctx.fillStyle='#fff';ctx.font='800 26px system-ui,sans-serif';
+  ctx.fillText(running||left>0?String(m).padStart(2,'0')+':'+String(s).padStart(2,'0'):'Press Start',W/2,10);
+  const top=[...P.values()].sort((a,b)=>b.score-a.score).slice(0,5);ctx.textAlign='left';ctx.font='700 13px system-ui,sans-serif';
+  top.forEach((p,i)=>{ctx.fillStyle=p.color;ctx.fillText((i+1)+'. '+p.disp+'  '+p.score,10,10+i*18)});
+}
+function loop(t){const dt=Math.min((t-last)/1000,.05);last=t;step(dt);draw();requestAnimationFrame(loop)}
+['Luna','Max','Sara'].forEach(join);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
